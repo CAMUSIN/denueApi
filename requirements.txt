@@ -5,3 +5,31 @@ pydantic>=2.0.0
 pydantic-settings>=2.0.0
 python-dotenv>=1.0.0
 sqlalchemy>=2.0.0
+# NEW DEPENDENCIES - Add these:
+
+# Database migrations
+alembic>=1.14.0
+
+# Vector search
+pgvector>=0.3.0
+
+# Task queue
+celery>=5.4.0
+redis>=5.2.0
+
+# Authentication & Security
+python-jose[cryptography]>=3.3.0
+passlib[bcrypt]>=1.7.4
+python-multipart>=0.0.9
+
+# LLM providers (base - we'll add more later)
+openai>=1.54.0
+anthropic>=0.39.0
+
+# Web scraping (we'll add Playwright later)
+beautifulsoup4>=4.12.0
+httpx>=0.28.0
+
+# Utilities
+validators>=0.34.0
+phonenumbers>=8.13.0

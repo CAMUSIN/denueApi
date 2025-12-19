@@ -5,6 +5,9 @@ from app.core.database import get_db
 from app.models.schemas import EstablecimientoResponse, Establecimiento
 from typing import Optional
 import math
+import logging
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -135,43 +138,49 @@ async def search_establecimientos(
     # Execute Count
     try:
         count_query = text(" ".join(count_parts))
-        count_result = await db.execute(count_query, params)
+        # Use a separate params dict for count to avoid passing limit/offset
+        count_params = {k: v for k, v in params.items() if k not in ["limit", "offset"]}
+        logger.info(f"Executing count query: {count_query} with params {count_params}")
+        count_result = await db.execute(count_query, count_params)
         total = count_result.scalar()
+        logger.info(f"Total count: {total}")
     except Exception as e:
-        print(f"Error counting: {e}")
+        logger.error(f"Error counting establishments: {str(e)}", exc_info=True)
         total = 0
 
     # Execute Search
     try:
+        # Add pagination params
+        params["limit"] = limit
+        params["offset"] = offset
         final_query = text(" ".join(query_parts))
+        logger.info(f"Executing search query: {final_query} with params {params}")
         result = await db.execute(final_query, params)
         rows = result.mappings().all()
+        logger.info(f"Found {len(rows)} rows")
     except Exception as e:
+        logger.error(f"Error searching establishments: {str(e)}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
 
     # Map to Schema
     data = []
     for row in rows:
-        # Map fields manually if needed or let Pydantic handle it if names match
-        # My schema aliases match the DB columns mostly.
-        # numext needs combination
-        numext = f"{row.get('numextnum', '') or ''} {row.get('numextalf', '') or ''}".strip()
-        numint = f"{row.get('numintnum', '') or ''} {row.get('numintalf', '') or ''}".strip()
-        
         item = dict(row)
-        item['numext'] = numext
-        item['numint'] = numint
         
-        # Lead gen flags logic if not in DB (User said "Derivados: needs_website..." in schema, 
-        # but if they are not computed columns, I compute them here)
-        # User said "Derivados: needs_website..." in "CAMPOS CLAVE", implying they might be in DB or I should compute.
-        # I'll assume they are in DB or compute them.
-        # If they are not in DB, I should compute them.
-        if 'needs_website' not in item:
+        # Handle address fields if they are split (some versions of DENUE have numextnum/numextalf)
+        # But our current schema has 'numext' directly.
+        # We'll check if the split fields exist, otherwise use 'numext'
+        if 'numextnum' in item or 'numextalf' in item:
+            item['numext'] = f"{item.get('numextnum', '') or ''} {item.get('numextalf', '') or ''}".strip()
+        if 'numintnum' in item or 'numintalf' in item:
+            item['numint'] = f"{item.get('numintnum', '') or ''} {item.get('numintalf', '') or ''}".strip()
+        
+        # Lead gen flags logic
+        if 'needs_website' not in item or item['needs_website'] is None:
              item['needs_website'] = not bool(item.get('sitio_web'))
-        if 'needs_email' not in item:
+        if 'needs_email' not in item or item['needs_email'] is None:
              item['needs_email'] = not bool(item.get('dir_elec_1'))
-        if 'has_phone' not in item:
+        if 'has_phone' not in item or item['has_phone'] is None:
              item['has_phone'] = bool(item.get('tel_1'))
 
         data.append(item)
@@ -186,7 +195,19 @@ async def search_establecimientos(
             "offset": offset,
             "pages": pages
         },
-        "filters_applied": {k: v for k, v in params.items() if k not in ['limit', 'offset']}
+        "filters_applied": {
+            "q": q,
+            "tam_empresa": tam_empresa,
+            "cve_scian": cve_scian,
+            "sector": sector,
+            "cve_ent": cve_ent,
+            "cve_mun": cve_mun,
+            "cp": cp,
+            "needs_website": needs_website,
+            "needs_email": needs_email,
+            "has_phone": has_phone,
+            "in_industrial_park": in_industrial_park
+        }
     }
 
 @router.get("/establecimientos/{id}")

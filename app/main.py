@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 from app.core.config import settings
-from app.routers import general, establecimientos, stats
+from app.routers import general, establecimientos, stats, auth, leads, ai
 import logging
 
 # Configure logging
@@ -59,6 +59,9 @@ async def general_exception_handler(request: Request, exc: Exception):
     )
 
 # Include routers
+app.include_router(auth.router, prefix=f"{settings.API_V1_STR}/auth", tags=["Authentication"])
+app.include_router(leads.router, prefix=f"{settings.API_V1_STR}/leads", tags=["CRM Leads"])
+app.include_router(ai.router, prefix=f"{settings.API_V1_STR}/ai", tags=["AI Features"])
 app.include_router(general.router, tags=["General"])
 app.include_router(establecimientos.router, tags=["Establecimientos"])
 app.include_router(stats.router, tags=["Statistics"])
